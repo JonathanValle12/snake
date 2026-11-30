@@ -6,6 +6,13 @@ class Popups {
         this._previousMenu = "start";
 
         this.menuListeners();
+        this.game.onCountdown = (numero) => this.mostrarCuentaAtras(numero);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && this.currentMenu === "options") {
+                document.querySelector('.btn-volver-opciones')?.click();
+            }
+        });
     }
 
     // Inicializacion de eventos principales
@@ -32,7 +39,6 @@ class Popups {
 
         document.getElementById("puntuacion").innerText = 0;
 
-        this.startCountdown();
         this.game.start();
     }
 
@@ -120,12 +126,16 @@ class Popups {
 
             case "options":
 
-                if (this.game.isPlaying && !this.game.isGameOver) {
+                const enCurso = this.game.enCurso;
+
+                this.mostrarCuentaAtras(0);
+
+                if (enCurso) {
                     this.game.stop(true);
                 }
 
                 if (this.currentMenu !== "options") {
-                    this._previousMenu = this.game.isPlaying ? "playing" : this.currentMenu;
+                    this._previousMenu = enCurso ? "playing" : this.currentMenu;
                 }
 
                 this.currentMenu = "options";
@@ -142,12 +152,13 @@ class Popups {
 
                 if (menu) menu.style.display = "none";
 
-                this.startCountdown();
                 this.game.resume();
 
                 break;
 
         }
+
+        document.querySelector('.btn-opciones')?.classList.toggle('activo', this.currentMenu === "options");
 
         if (type !== "playing" && menu) {
             menu.style.display = "flex";
@@ -187,10 +198,11 @@ class Popups {
 
         // Modo Sin Paredes
         const noWallsCheckbox = document.getElementById('modo-sin-paredes');
-        if (noWallsCheckbox) {
+        if (noWallsCheckbox && !noWallsCheckbox.dataset.listener) {
             noWallsCheckbox.addEventListener('change', (e) => {
                 this.game.setNoWalls(e.target.checked);
-            })
+            });
+            noWallsCheckbox.dataset.listener = "true";
         }
 
         // Colores
@@ -225,32 +237,24 @@ class Popups {
 
         // Cuadricula
         const gridCheckbox = document.getElementById('visibilidad-cuadricula');
-        if (gridCheckbox) {
+        if (gridCheckbox && !gridCheckbox.dataset.listener) {
             gridCheckbox.addEventListener('change', (e) => {
                 this.game.showGrid = e.target.checked;
             })
+            gridCheckbox.dataset.listener = "true";
         }
     }
 
-    // Cuenta atras para comenzar a Jugar
-    startCountdown() {
+    // Muestra el número de la cuenta atrás; con 0 la oculta
+    mostrarCuentaAtras(numero) {
         const countDown = document.getElementById('countdown');
-        let count = 3;
 
-        countDown.classList.remove('hidden');
-        countDown.innerText = count;
-
-        const interval = setInterval(() => {
-            count--;
-
-            if (count > 0) {
-                countDown.innerText = count;
-            } else {
-                clearInterval(interval);
-                countDown.classList.add('hidden');
-
-            }
-        }, 1000);
+        if (numero > 0) {
+            countDown.innerText = numero;
+            countDown.classList.remove('hidden');
+        } else {
+            countDown.classList.add('hidden');
+        }
     }
 }
 
