@@ -211,7 +211,7 @@ main {
                     }
                 }
 
-                
+
 
                 canvas {
                     margin-top: 15px;
@@ -219,6 +219,7 @@ main {
                     border: 2px solid #1F2937;
 
                 }
+
                 .menu-principal {
                     display: none;
                     position: absolute;
@@ -320,14 +321,18 @@ main {
                                 align-items: center;
                                 gap: 10px;
 
-                                i {
+                                .btn-volver-opciones {
+                                    background: none;
+                                    border: none;
+                                    padding: 0;
                                     font-size: 1rem;
                                     color: #94a3b8;
                                     cursor: pointer;
                                     transition: color 0.2s ease, transform 0.2s ease;
 
-                                    &:hover {
-                                        color: var(--color-serpiente, #10b981);
+                                    &:hover,
+                                    &:focus-visible {
+                                        color: var(--color-serpiente, #34d399);
                                         transform: translateX(-3px);
                                     }
                                 }
@@ -419,7 +424,7 @@ main {
                                         flex-direction: row;
                                         gap: 10px;
                                         width: 100%;
-                                        
+
                                     }
                                 }
 
@@ -480,7 +485,8 @@ main {
                 font-size: 12px;
             }
 
-            &:hover {
+            &:hover,
+            &.activo {
                 color: var(--color-serpiente, #34d399);
                 background-color: #1f2937;
                 cursor: pointer;

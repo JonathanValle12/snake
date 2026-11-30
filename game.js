@@ -6,6 +6,31 @@ const DIFICULTADES = {
 	difícil: 70
 }
 
+// Qué dirección hace cada tecla
+const TECLAS = {
+	arrowleft: DIRECTIONS.LEFT,
+	a: DIRECTIONS.LEFT,
+	arrowup: DIRECTIONS.UP,
+	w: DIRECTIONS.UP,
+	arrowright: DIRECTIONS.RIGHT,
+	d: DIRECTIONS.RIGHT,
+	arrowdown: DIRECTIONS.DOWN,
+	s: DIRECTIONS.DOWN
+};
+
+const OPUESTAS = {
+	[DIRECTIONS.LEFT]: DIRECTIONS.RIGHT,
+	[DIRECTIONS.RIGHT]: DIRECTIONS.LEFT,
+	[DIRECTIONS.UP]: DIRECTIONS.DOWN,
+	[DIRECTIONS.DOWN]: DIRECTIONS.UP
+}
+
+// Máximo de giros guardados mientras la serpiente aún no se ha movido
+const MAX_GIROS_EN_COLA = 2;
+
+// Segundos de cuenta atrás antes de que la serpiente empiece a moverse
+const SEGUNDOS_CUENTA_ATRAS = 3;
+
 class Game {
 
 
@@ -21,6 +46,8 @@ class Game {
 		this.isPlaying = false;
 		this.isGameOver = false;
 		this.paused = false;
+		this.isStarting = false;
+		this.directionQueue = [];
 
 		// Configuración Visual
 		this.noWalls = false;
@@ -30,12 +57,23 @@ class Game {
 			stroke: "#059669"
 		};
 
-		// Funcion extra (Lo uso desde snake.js)
+		// Funciones extra (Las uso desde snake.js y popups.js)
 		this.onGameOver = null;
+		this.onCountdown = null; // Recibe el número de la cuenta atrás (0 = terminó)
+		this.countdown = 0;
 
 		this.initCanvas();
 		this.initSounds();
 
+		// El listener se añade una sola vez, no en cada partida
+		this.handleKeydown = this.input.bind(this);
+		document.addEventListener("keydown", this.handleKeydown);
+
+	}
+
+	// La partida está empezada y no ha terminado (incluye la cuenta atrás)
+	get enCurso() {
+		return (this.isPlaying || this.isStarting) && !this.isGameOver;
 	}
 
 	/* Getters */
@@ -90,11 +128,17 @@ class Game {
 	}
 
 	loadAssets() {
-		this.loadImage('img/manzana.png', (image) => {
-			this.foodImage = image;
+		const dibujar = () => {
 			this.clear();
 			this.drawSnake();
 			this.drawFood();
+		};
+
+		if (this.foodImage) return dibujar();
+
+		this.loadImage('img/manzana.png', (image) => {
+			this.foodImage = image;
+			dibujar();
 		});
 	}
 
@@ -103,11 +147,6 @@ class Game {
 		image.onload = () => callback(image);
 		image.src = src;
 	}
-
-	setupEventListeners() {
-		document.addEventListener("keydown", this.input.bind(this));
-	}
-
 
 	/* Funciones Visuales */
 	drawGrid() {
@@ -225,24 +264,21 @@ class Game {
 		return this.snake.some((segment) => segment.x === x && segment.y === y);
 	}
 
-	isFoodOutsideBounds(x, y) {
-
-		const { cellSizeX, cellSizeY } = this;
-
-		// Verifica si la comida está fuera de los límites del juego
-		return x < 0 || x >= this.amount || y < 0 || y >= this.amount ||
-			x * cellSizeX >= this.width || y * cellSizeY >= this.height;
-	}
-
+	// Devuelve false si no queda ninguna casilla libre (la serpiente llena el tablero)
 	addFood() {
-		let foodX, foodY;
-		do {
-			// Asegurarse de que la comida no aparezca en las mismas coordenadas que la serpiente
-			foodX = Math.floor(Math.random() * this.amount);
-			foodY = Math.floor(Math.random() * this.amount);
-		} while (this.collides(foodX, foodY) || this.isFoodOutsideBounds(foodX, foodY));
 
-		this.food = { x: foodX, y: foodY };
+		const libres = [];
+
+		for (let x = 0; x < this.amount; x++) {
+			for (let y = 0; y < this.amount; y++) {
+				if (!this.collides(x, y)) libres.push({ x, y });
+			}
+		}
+
+		if (libres.length === 0) return false;
+
+		this.food = libres[Math.floor(Math.random() * libres.length)];
+		return true;
 	}
 
 	moveToOppositeSide(newHead) {
@@ -259,26 +295,36 @@ class Game {
 
 	step() {
 
-		let newHead = this.newTile();
+		// Se aplica el siguiente giro guardado (si hay)
+		if (this.directionQueue.length > 0) {
+			this.direction = this.directionQueue.shift();
+		}
+
+		const newHead = this.newTile();
 
 		if (this.noWalls) {
 			this.moveToOppositeSide(newHead);
 		} else if (this.isOutsideGameArea(newHead)) {
-			this.handleGameOver();
+			return this.handleGameOver();
 		}
 
-		if (this.collides(newHead.x, newHead.y)) {
-			this.handleGameOver();
+		const comiendo = this.food.x === newHead.x && this.food.y === newHead.y;
+
+		// Si no come, la cola se mueve y su casilla queda libre, así que no cuenta como choque
+		const cuerpo = comiendo ? this.snake : this.snake.slice(0, -1);
+		if (cuerpo.some((segment) => segment.x === newHead.x && segment.y === newHead.y)) {
+			return this.handleGameOver();
 		}
 
 		this.snake.unshift(newHead);
 
-		if (this.food && this.food.x === newHead.x && this.food.y === newHead.y) {
+		if (comiendo) {
 			this.playSound("comer");
-			this.addFood();
 			this.score++;
 			document.getElementById("puntuacion").innerText = this.score;
 
+			// Sin casillas libres no se puede poner más comida: el tablero está lleno
+			if (!this.addFood()) return this.handleGameOver();
 		} else {
 			this.snake.pop();
 		}
@@ -300,7 +346,6 @@ class Game {
 		this.direction = DIRECTIONS.RIGHT;
 		this.score = 0;
 		this.addFood();
-		this.setupEventListeners();
 		this.loadAssets();
 
 		this.startWithDelay();
@@ -308,21 +353,25 @@ class Game {
 
 	stop(pauseOnly = false) {
 		clearInterval(this.gameInterval);
+		clearInterval(this.countdownInterval);
 
 		this.paused = true;
 
 		if (!pauseOnly) {
-
 			this.isPlaying = false;
+			this.isStarting = false;
 		}
 	}
 
 	resume() {
-		if (this.isPlaying && this.paused) {
+		if (this.enCurso && this.paused) {
+
+			const desde = this.isStarting ? this.countdown : SEGUNDOS_CUENTA_ATRAS;
+
 			this.paused = false;
 			this.isPlaying = false;
 
-			this.startWithDelay();
+			this.startWithDelay(desde);
 		}
 	}
 
@@ -331,21 +380,25 @@ class Game {
 
 		if (sound) {
 			const instancia = sound.cloneNode();
-			instancia.volume = sound.muted ? 0 : 1;
+			instancia.volume = sound.muted ? 0 : sound.volume;
 			instancia.currentTime = 0;
 
 			if (typeof onEnded === "function") {
 				instancia.onended = onEnded;
 			}
 
-			instancia.play();
+			instancia.play().catch(() => {
+				if (typeof onEnded === "function") onEnded();
+			})
 		}
 	}
 
 	handleGameOver() {
 		clearInterval(this.gameInterval);
+		clearInterval(this.countdownInterval);
 		this.isGameOver = true;
 		this.isPlaying = false;
+		this.isStarting = false;
 		this.paused = false;
 
 		if (this.sonidos?.perder) {
@@ -360,45 +413,46 @@ class Game {
 
 		if (!this.isPlaying || this.paused || this.isGameOver) return;
 
-		let nuevaDireccion = this.direction;
+		const nueva = TECLAS[e.key.toLowerCase()];
+		if (!nueva) return;
 
-		switch (e.key.toLowerCase()) {
-			case 'arrowleft':
-			case 'a':
-				if (this.direction !== DIRECTIONS.RIGHT) {
-					this.direction = DIRECTIONS.LEFT;
-				}
-				break;
-			case 'arrowup':
-			case 'w':
-				if (this.direction !== DIRECTIONS.DOWN) {
-					this.direction = DIRECTIONS.UP;
-				}
-				break;
-			case 'arrowright':
-			case 'd':
-				if (this.direction !== DIRECTIONS.LEFT) {
-					this.direction = DIRECTIONS.RIGHT;
-				}
-				break;
-			case 'arrowdown':
-			case 's':
-				if (this.direction !== DIRECTIONS.UP) {
-					this.direction = DIRECTIONS.DOWN;
-				}
-				break;
-		}
+		// Evita que las flechas muevan la página
+		e.preventDefault();
 
-		if (nuevaDireccion != this.direction && this.sonidos?.movimiento) {
+		// Se compara con el último giro guardado; si no hay, con la dirección actual
+		const ultima = this.directionQueue.at(-1) ?? this.direction;
+
+		if (nueva === ultima || nueva === OPUESTAS[ultima]) return;
+		if (this.directionQueue.length >= MAX_GIROS_EN_COLA) return;
+
+		this.directionQueue.push(nueva);
+
+		if (this.sonidos?.movimiento) {
 			this.playSound("movimiento");
 		}
 	}
 
-	startWithDelay() {
-		setTimeout(() => {
+	startWithDelay(desde = SEGUNDOS_CUENTA_ATRAS) {
+		clearInterval(this.countdownInterval);
+
+		this.isStarting = true;
+		this.countdown = desde;
+		this.onCountdown?.(this.countdown);
+
+		this.countdownInterval = setInterval(() => {
+			this.countdown--;
+
+			if (this.countdown > 0) {
+				this.onCountdown?.(this.countdown);
+				return;
+			}
+
+			clearInterval(this.countdownInterval);
+			this.isStarting = false;
 			this.isPlaying = true;
+			this.onCountdown?.(0);
 			this.gameInterval = setInterval(this.step.bind(this), this.speed);
-		}, 3000);
+		}, 1000);
 	}
 }
 
